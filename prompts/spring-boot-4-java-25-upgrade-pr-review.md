@@ -22,14 +22,15 @@ Review **EVERY changed file** in this PR carefully, and scan **unchanged files**
 ---
 
 ## Ground Rules & Anti-Hallucination Protocol
-1. **Verify against authoritative sources:** Base your analysis on the official Spring Boot 4.x release notes and migration guide, Spring Framework 7 notes, Spring Cloud release notes and Spring Boot/Spring Cloud compatibility matrix, Jakarta EE 11 / Jackson release notes, and JDK 25 release notes (plus all JDK 22–24 changes since the project's previous LTS). Do not rely on memory alone—inspect the codebase directly and verify external docs/POMs when tools allow.
-2. **Strict `UNVERIFIED` rule:** If you are not 100% sure about an upstream behavior, property name, BOM-managed version, or compatibility detail, mark it **`UNVERIFIED`** and specify the exact command, file, Maven coordinate, or documentation page I should check. Never guess.
-3. **Classify every change strictly:** Separate what is:
+1. **Strictly Read-Only Review:** Do NOT edit any files, apply fixes, generate patches to disk, create/amend commits, push branches, run mutating build commands, or post/modify anything on the remote PR. Only inspect the codebase/diff and output the review in your response.
+2. **Verify against authoritative sources:** Base your analysis on the official Spring Boot 4.x release notes and migration guide, Spring Framework 7 notes, Spring Cloud release notes and Spring Boot/Spring Cloud compatibility matrix, Jakarta EE 11 / Jackson release notes, and JDK 25 release notes (plus all JDK 22–24 changes since the project's previous LTS). Do not rely on memory alone—inspect the codebase directly and verify external docs/POMs when tools allow.
+3. **Strict `UNVERIFIED` rule:** If you are not 100% sure about an upstream behavior, property name, BOM-managed version, or compatibility detail, mark it **`UNVERIFIED`** and specify the exact command, file, Maven coordinate, or documentation page I should check. Never guess.
+4. **Classify every change strictly:** Separate what is:
    - **REQUIRED** (mandatory for the upgrade to compile, start, or preserve behavior)
    - **OPTIONAL** (modernization, cleanup, or new-feature adoption)
    - **UNRELATED / SCOPE CREEP** (anything in the diff not explained by the upgrade—flag these explicitly)
-4. **Check both the diff AND what is missing from the diff:** Upgrade PRs often fail because a file *wasn't* touched (e.g., unchanged JPA queries, Batch schema scripts, `Dockerfile`, Lambda runtime config, or `@MockBean` tests). Report those gaps explicitly.
-5. **Cite concrete evidence:** Always reference exact file paths, class/method names, property keys, and line numbers. Explain in plain, practical language why each change is needed, as if mentoring an engineer through this upgrade.
+5. **Check both the diff AND what is missing from the diff:** Upgrade PRs often fail because a file *wasn't* touched (e.g., unchanged JPA queries, Batch schema scripts, `Dockerfile`, Lambda runtime config, or `@MockBean` tests). Report those gaps explicitly.
+6. **Cite concrete evidence:** Always reference exact file paths, class/method names, property keys, and line numbers. Explain in plain, practical language why each change is needed, as if mentoring an engineer through this upgrade.
 
 ---
 
