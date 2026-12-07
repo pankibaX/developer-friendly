@@ -155,7 +155,7 @@ public class OrderProcessingService {
     public void submitOrder(Order order) {
         order.setStatus(OrderStatus.PENDING);
         orderRepository.save(order);
-        executePayment(order); // Internal self-invocation
+        executePayment(order);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -282,8 +282,15 @@ public class OrderPaymentService {
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-2" style="display:none;">import org.springframework.stereotype.Service;
+                            <div id="snippet-2" style="display:none;">import java.math.BigDecimal;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+public class AuditFailedException extends Exception {
+    public AuditFailedException(String message) {
+        super(message);
+    }
+}
 
 @Service
 public class BankingTransferService {
@@ -301,7 +308,6 @@ public class BankingTransferService {
         accountRepository.debit(fromId, amount);
         accountRepository.credit(toId, amount);
 
-        // Throws checked AuditFailedException extends Exception
         auditService.recordTransfer(fromId, toId, amount);
     }
 }</div>
@@ -778,11 +784,11 @@ public class ReportContext {
     // getters, setters, and state mutations
 }
 
-@Service // Singleton by default
+@Service
 public class ReportJobRunner {
 
     @Autowired
-    private ReportContext reportContext; // Injected once during startup!
+    private ReportContext reportContext;
 
     public void runReport(String tenantId) {
         reportContext.setTenantId(tenantId);
@@ -898,7 +904,6 @@ public class UserReportService {
 
     @Async
     public CompletableFuture&lt;Report&gt; generateUserReport() {
-        // Returns null!
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         return CompletableFuture.completedFuture(buildReport(username));
     }
@@ -1013,7 +1018,6 @@ public class OrderMetricsController {
 
     @PostMapping("/orders")
     public void createOrder(@RequestBody OrderRequest request) {
-        // Memory leak under high traffic!
         meterRegistry.counter("orders.created", 
             "orderId", request.getOrderId(), 
             "customerId", request.getCustomerId()
@@ -1128,7 +1132,7 @@ public class OrderEmailNotifier {
     public void onOrderCreated(OrderCreatedEvent event) {
         Order order = orderRepository.findById(event.getOrderId()).orElseThrow();
         order.setEmailSent(true);
-        orderRepository.save(order); // Never saved to database!
+        orderRepository.save(order);
     }
 }</div>
                         </div>
@@ -1236,7 +1240,6 @@ public class OrderEmailNotifier {
 public class DynamicIntegrationService {
 
     public Object processPayload(String className, String json) throws Exception {
-        // Works on standard JVM; crashes in GraalVM Native Image!
         Class&lt;?&gt; clazz = Class.forName(className);
         return objectMapper.readValue(json, clazz);
     }
@@ -1344,7 +1347,6 @@ public class AsyncNotificationService {
 
     @Async
     public void sendEmailNotification(String email, String message) {
-        // Runs on SimpleAsyncTaskExecutor by default!
         smtpClient.send(email, message);
     }
 }</div>
@@ -1459,7 +1461,6 @@ public class ProductCatalogService {
         this.productRepository = productRepository;
     }
 
-    // Default sync = false allows concurrent cache misses to hit the DB
     @Cacheable(value = "products", key = "#productId")
     public ProductDto getProductDetails(String productId) {
         return productRepository.findExpensiveProduct(productId);
@@ -1563,7 +1564,7 @@ import java.util.List;
 
 public interface UserRepository extends JpaRepository&lt;User, Long&gt; {
 
-    // Inefficient: Loads full managed entities
+    // Loads full managed entities
     @Query("SELECT u FROM User u")
     List&lt;User&gt; findAllUsers();
 
@@ -1680,7 +1681,6 @@ import org.springframework.http.ResponseEntity;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    // Never gets called when security filters reject the request!
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity&lt;ErrorResponse&gt; handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(403).body(new ErrorResponse("FORBIDDEN", ex.getMessage()));
@@ -1802,7 +1802,6 @@ public class TenantAuthenticationFilter implements WebFilter {
 
     @Override
     public Mono&lt;Void&gt; filter(ServerWebExchange exchange, WebFilterChain chain) {
-        // HAZARD: Blocking JDBC or sleep executed on Netty EventLoop thread!
         String tenantId = blockingDatabaseLookup(exchange.getRequest());
         exchange.getAttributes().put("tenant", tenantId);
         return chain.filter(exchange);
@@ -1911,7 +1910,6 @@ import reactor.core.publisher.Mono;
 public class PartnerIntegrationClient {
 
     public Mono&lt;PartnerResponse&gt; fetchPartnerData(String partnerId) {
-        // LEAK: Creating a new WebClient and underlying Netty resources per request!
         WebClient client = WebClient.create("https://api.partner.com");
         return client.get()
             .uri("/data/" + partnerId)
@@ -2256,7 +2254,6 @@ public class OrderProcessingService {
     public void processOrder(OrderRequest request) {
         Order order = orderRepository.save(new Order(request));
 
-        // HAZARD: Holds DB connection open during external network latency!
         PaymentResult payment = paymentRestClient.chargeCustomer(request.getAmount());
 
         order.setPaymentReference(payment.getTransactionId());
@@ -2377,7 +2374,6 @@ public class TraceLossExample {
 
     @Async
     public void executeBackgroundTask() {
-        // Tracing context is lost! traceId is empty in MDC logs
         log.info("Processing background task asynchronously");
     }
 }</div>
@@ -2487,10 +2483,9 @@ public RestClient restClient(RestClient.Builder builder) {
 @Service
 public class PaymentEncryptionService {
 
-    // HAZARD: synchronized block over blocking network/crypto I/O pins the carrier thread!
     public synchronized String encryptAndSend(String payload) {
         byte[] encrypted = performHeavyCrypto(payload);
-        return externalBankClient.sendEncryptedPayload(encrypted); // Blocking I/O
+        return externalBankClient.sendEncryptedPayload(encrypted);
     }
 }</div>
                         </div>
@@ -2603,7 +2598,6 @@ public class InventoryClient {
 
     @CircuitBreaker(name = "inventoryService", fallbackMethod = "getFallbackInventory")
     public InventoryDto checkStock(String productId) {
-        // Takes 30 seconds to respond, but never trips the circuit breaker!
         return restClient.get().uri("/stock/" + productId).retrieve().body(InventoryDto.class);
     }
 
@@ -2719,8 +2713,6 @@ public class OrderServiceDualWrite {
     public void createOrder(OrderRequest request) {
         Order order = orderRepository.save(new Order(request));
 
-        // DUAL WRITE HAZARD: If Kafka fails, DB already committed;
-        // If DB commit fails later, Kafka message was already sent!
         kafkaTemplate.send("orders", new OrderEvent(order.getId()));
     }
 }</div>
@@ -2832,7 +2824,6 @@ public class UserService {
 
     private final UserRepository userRepository;
 
-    // Expected to query Read Replica, but continues hitting Write Master!
     @Transactional(readOnly = true)
     public UserProfile getUserProfile(Long id) {
         return userRepository.findProfileById(id);
@@ -2953,10 +2944,8 @@ public class AccountRewardService {
         Account account = accountRepository.findById(accountId).orElseThrow();
         // account.getBalance() = 500
 
-        accountRepository.bulkCreditBonus(100L, accountId); // UPDATE Account SET balance = balance + 100
+        accountRepository.bulkCreditBonus(100L, accountId);
 
-        // account.getBalance() is still 500!
-        // At commit, Hibernate dirty-checking writes 500 back to the DB, overwriting the +100 bonus!
     }
 }</div>
                         </div>
@@ -3058,7 +3047,7 @@ import java.util.UUID;
 public class TelemetryRecord {
 
     @Id
-    private UUID id; // Pre-assigned UUID generated before calling save()
+    private UUID id;
 
     private Double temperature;
     private Instant timestamp;

@@ -162,16 +162,15 @@ class OrderItem(models.Model):
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
     quantity = models.PositiveIntegerField(default=1)
 
-# N+1 DISASTER: Issues 1 + 100 + (100 * N) SQL queries!
 def get_recent_orders_report() -&gt; List[Dict[str, Any]]:
     orders = Order.objects.order_by(&#x27;-created_at&#x27;)[:100]
     report = []
     for o in orders:
         report.append({
             &quot;order_id&quot;: o.id,
-            &quot;customer_name&quot;: o.customer.name, # Query per order!
+            &quot;customer_name&quot;: o.customer.name,
             &quot;items&quot;: [
-                {&quot;product&quot;: item.product.title, &quot;qty&quot;: item.quantity} # Queries per item!
+                {&quot;product&quot;: item.product.title, &quot;qty&quot;: item.quantity}
                 for item in o.items.all()
             ]
         })
@@ -292,11 +291,10 @@ class Wallet(models.Model):
 
 class WalletService:
     @staticmethod
-    @transaction.atomic # BUG: Atomic transaction does NOT lock the database row!
+    @transaction.atomic
     def debit_wallet(user_id: str, amount: Decimal) -&gt; bool:
         wallet = Wallet.objects.get(user_id=user_id)
         
-        # TOCTOU Window: Two concurrent threads both see balance &gt;= amount!
         if wallet.balance &gt;= amount:
             wallet.balance -= amount
             wallet.save()
@@ -413,7 +411,6 @@ def debit_wallet_atomic_f(user_id: str, amount: Decimal) -> bool:
                             <div id="snippet-3" style="display:none;">from django.http import HttpRequest, HttpResponse
 from typing import Callable
 
-# Legacy Synchronous Middleware
 class TenantAuditMiddleware:
     def __init__(self, get_response: Callable):
         self.get_response = get_response
@@ -423,7 +420,7 @@ class TenantAuditMiddleware:
         tenant_id = request.headers.get(&quot;X-Tenant-ID&quot;, &quot;PUBLIC&quot;)
         request.tenant_id = tenant_id
 
-        # Invoking view (Fails when get_response is an async coroutine!)
+        # Invoking view
         response = self.get_response(request)
 
         # Post-processing
@@ -557,7 +554,6 @@ class Transaction(models.Model):
     fee = models.DecimalField(max_digits=8, decimal_places=2)
     status = models.CharField(max_length=16)
 
-# SLOW: Invokes Python method 1,000 times per request!
 class TransactionSerializer(serializers.ModelSerializer):
     net_amount = serializers.SerializerMethodField()
     is_profitable = serializers.SerializerMethodField()
@@ -684,21 +680,16 @@ from django.dispatch import receiver
 from django.db import transaction
 from .models import Order
 
-# CRITICAL BUG: post_save fires BEFORE the outer database transaction commits!
 @receiver(post_save, sender=Order)
 def on_order_created(sender, instance, created, **kwargs):
     if created:
-        # Celery task dispatches to Redis immediately!
-        # Worker picks up message BEFORE Postgres transaction finishes COMMIT!
         generate_shipping_label_task.delay(instance.id)
 
 # Inside the checkout view:
 @transaction.atomic
 def complete_checkout(request, cart):
     order = Order.objects.create(total=cart.total)
-    # post_save signal ALREADY fired and Celery task was dispatched!
     charge_credit_card(cart) # Takes 500ms!
-    # Database COMMIT only happens HERE!
     return order</div>
                         </div>
 
@@ -803,9 +794,6 @@ Signals obscure control flow (spaghetti callbacks) and make unit testing difficu
                             </div>
                             <div id="snippet-6" style="display:none;">from django.db import migrations, models
 
-# NAIVE MIGRATION: Crashes rolling deployments!
-# Old pods still running code with &#x27;user.phone&#x27; crash with column missing!
-# New pods expect &#x27;user.contact_number&#x27;!
 class Migration(migrations.Migration):
     dependencies = [(&#x27;users&#x27;, &#x27;0001_initial&#x27;)]
 
@@ -919,15 +907,12 @@ class Migration(migrations.Migration):
                             <div id="snippet-7" style="display:none;">from django.core.cache import cache
 from typing import Dict, Any
 
-# VULNERABLE: Cache stampede upon expiration + no tenant isolation!
 def get_dashboard_metrics(tenant_id: str) -&gt; Dict[str, Any]:
-    # BUG 1: Static key susceptible to tenant collision if tenant_id is omitted or malformed
     cache_key = f&quot;metrics_{tenant_id}&quot;
     
     data = cache.get(cache_key)
     if data is None:
-        # BUG 2: Cache Stampede! 200 concurrent requests run this expensive query simultaneously!
-        data = execute_heavy_database_aggregation(tenant_id)
+            data = execute_heavy_database_aggregation(tenant_id)
         cache.set(cache_key, data, timeout=300)
         
     return data</div>
@@ -1042,14 +1027,10 @@ import requests
 
 app = FastAPI()
 
-# CATASTROPHIC BUG: Calling blocking synchronous code inside async def!
 @app.get(&quot;/api/v1/user-report/{user_id}&quot;)
 async def get_user_report(user_id: str):
-    # Blocking call halts the single-threaded event loop!
-    # No other request can be accepted by Uvicorn during this 2-second sleep!
     time.sleep(2.0) 
 
-    # Blocking sync HTTP call
     resp = requests.get(f&quot;https://crm.internal/users/{user_id}&quot;, timeout=5.0)
     
     return {&quot;user_id&quot;: user_id, &quot;data&quot;: resp.json()}</div>
@@ -1292,12 +1273,10 @@ from typing import Generator
 
 app = FastAPI()
 
-# BROKEN: Fails to handle rollback when route throws exception!
 def get_db_naive():
     db = DatabasePool.get_connection()
     db.begin_transaction()
     yield db
-    # If route raises HTTPException, code execution never completes cleanly!
     db.commit()
     db.close()
 
@@ -1516,15 +1495,12 @@ import time
 app = FastAPI()
 
 def heavy_pdf_invoice_generator(customer_id: str, invoice_id: str):
-    # DANGEROUS IN-PROCESS TASK:
-    # Consumes 400MB RAM, runs for 45 seconds inside the API web pod!
     time.sleep(45)
     print(f&quot;Invoice {invoice_id} generated for {customer_id}&quot;)
 
 @app.post(&quot;/api/v1/invoices&quot;, status_code=status.HTTP_202_ACCEPTED)
 async def generate_invoice(customer_id: str, background_tasks: BackgroundTasks):
     invoice_id = &quot;INV-99482&quot;
-    # BUG: If pod restarts or OOM-kills, this task is PERMANENTLY LOST!
     background_tasks.add_task(heavy_pdf_invoice_generator, customer_id, invoice_id)
     return {&quot;status&quot;: &quot;ACCEPTED&quot;, &quot;invoice_id&quot;: invoice_id}</div>
                         </div>
@@ -1876,8 +1852,6 @@ app.config[&quot;DATABASE_URI&quot;] = &quot;postgresql://localhost:5432/product
 
 # Celery background worker function:
 def background_database_cleanup():
-    # CRASH: RuntimeError: Working outside of application context.
-    # Happens because no HTTP request is executing!
     db_uri = current_app.config[&quot;DATABASE_URI&quot;]
     print(f&quot;Connecting to: {db_uri}&quot;)</div>
                         </div>
@@ -1971,8 +1945,7 @@ def background_database_cleanup():
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-16" style="display:none;"># BROKEN ARCHITECTURE (Circular Import Nightmare)
-# app.py:
+                            <div id="snippet-16" style="display:none;"># app.py:
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 
@@ -1980,7 +1953,6 @@ app = Flask(__name__)
 app.config[&#x27;SQLALCHEMY_DATABASE_URI&#x27;] = &#x27;sqlite:///test.db&#x27;
 db = SQLAlchemy(app) # Extensions tied to global app instance!
 
-# views.py imports db from app.py, and app.py imports views.py -&gt; CIRCULAR IMPORT!
 from views import auth_blueprint
 app.register_blueprint(auth_blueprint)</div>
                         </div>
@@ -2097,7 +2069,6 @@ from typing import Dict, List
 
 app = Flask(__name__)
 
-# CATASTROPHIC BUG: Global mutable state shared across all concurrent worker threads!
 USER_CARTS: Dict[str, List[str]] = {}
 
 @app.post(&quot;/cart/add&quot;)
@@ -2105,8 +2076,6 @@ def add_to_cart():
     user_id = request.headers.get(&quot;X-User-ID&quot;)
     item = request.json.get(&quot;item&quot;)
 
-    # Race condition: Multiple threads modify dictionary simultaneously!
-    # In multi-process setup, carts are also fragmented across different worker PIDs!
     if user_id not in USER_CARTS:
         USER_CARTS[user_id] = []
     
@@ -2348,8 +2317,6 @@ class User(db.Model):
     email = db.Column(db.String(120))
 
 def background_audit_worker(user: User):
-    # CRASH: DetachedInstanceError!
-    # The HTTP request thread already closed the session and returned the connection to pool!
     user.email = &quot;updated@example.com&quot;
     db.session.commit()
 
@@ -2357,7 +2324,6 @@ def background_audit_worker(user: User):
 def update_user():
     user = User.query.get(1)
     
-    # DANGEROUS: Passing attached ORM model across thread boundaries!
     t = threading.Thread(target=background_audit_worker, args=(user,))
     t.start()
     
@@ -2477,15 +2443,13 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 app = Flask(__name__)
 
-# VULNERABLE: Blindly trusting raw header allows IP spoofing!
-# An attacker sends: X-Forwarded-For: 127.0.0.1 and bypasses IP firewalls!
 def get_client_ip():
     forwarded = request.headers.get(&quot;X-Forwarded-For&quot;)
     if forwarded:
-        return forwarded.split(&quot;,&quot;)[0].strip() # Attacker controlled!
+        return forwarded.split(&quot;,&quot;)[0].strip()
     return request.remote_addr
 
-# Configure Werkzeug&#x27;s ProxyFix securely:
+# Werkzeug ProxyFix Configuration:
 # Architecture: Client -&gt; AWS ALB (Hop 1) -&gt; Nginx (Hop 2) -&gt; Gunicorn/Flask
 app.wsgi_app = ProxyFix(
     app.wsgi_app,

@@ -733,8 +733,8 @@ public class RandomNumberService {
                     </div>
                 </div>
 
-                <!-- QUESTION 5: Java Records & Immutability Trap -->
-                <div class="question-card" id="q-5" data-keywords="records java 16 immutability compact constructor defensive copy shallow deep">
+                <!-- QUESTION 5: Java Records - Array Equality & HashMap Trap -->
+                <div class="question-card" id="q-5" data-keywords="records java 16 arrays equals hashcode identity hashmap immutability compact constructor">
                     <div class="card-header">
                         <span class="concept-badge">Modern Java (Java 16+) & Records</span>
                         <span class="q-number">Question 5 of 24</span>
@@ -743,54 +743,45 @@ public class RandomNumberService {
                         <div class="section-block">
                             <div class="section-title">📌 1. Concept Covered</div>
                             <div class="concept-text">
-                                <strong>Records are only shallowly immutable by default.</strong> While field references are <code>final</code>, mutable objects inside them (like an <code>ArrayList</code>) can still be modified from outside unless protected via defensive copying in a <strong>compact constructor</strong>.
+                                The <strong>Record Array Equality Trap</strong>: Compiler-generated <code>equals()</code> and <code>hashCode()</code> in Java records use <strong>reference identity (<code>==</code>)</strong> for array components instead of content-based comparison, causing silent lookup failures in <code>HashMap</code> and <code>HashSet</code>.
                             </div>
                         </div>
 
                         <div class="section-block">
                             <div class="section-title">❓ 2. Question</div>
                             <div class="question-title">
-                                A developer creates a <code>UserAccount</code> record expecting it to be completely immutable. However, in production, the user's roles are modified after creation:
-                                <br><br>
-                                1. The caller adds roles to the original list after passing it to the record.
-                                <br>
-                                2. Other code calls <code>account.roles().clear()</code>, successfully emptying the roles.
-                                <br><br>
-                                Why does a Java record allow its contents to be modified, and how do you fix this using a <strong>compact constructor</strong> and defensive copying?
+                                A developer creates an <code>ApiKey</code> record to store a key identifier and its raw secret bytes. Two distinct instances are created with the exact same ID (<code>"PROD_KEY"</code>) and identical byte arrays.<br><br>
+                                Why does <code>key1.equals(key2)</code> return <code>false</code> and <code>permissions.get(key2)</code> return <code>null</code>? What does Java's compiler-generated record implementation do with array components, and how do you properly fix this?
                             </div>
                         </div>
 
                         <div class="section-block">
                             <div class="section-title">💻 3. Code Challenge</div>
                             <div class="card-btn-group">
-                                <button class="btn-view-code" onclick="openCodeSnippetModal('5', 'UserSecurityRecord.java')">
+                                <button class="btn-view-code" onclick="openCodeSnippetModal('5', 'ApiKeyRecordTrap.java')">
                                     💻 View Code Snippet (Popup)
                                 </button>
                                 <button class="btn-view-solution" onclick="openSolutionModal('5')">
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-5" style="display:none;">import java.util.List;
-import java.util.ArrayList;
+                            <div id="snippet-5" style="display:none;">import java.util.Map;
+import java.util.HashMap;
 
-public record UserAccount(String username, List&lt;String&gt; roles) {
+public record ApiKey(String keyId, byte[] secretBytes) {
 }
 
-public class SecurityDemo {
+public class RecordEqualityTrap {
     public static void main(String[] args) {
-        List&lt;String&gt; initialRoles = new ArrayList&lt;&gt;();
-        initialRoles.add("VIEWER");
+        ApiKey key1 = new ApiKey("PROD_KEY", new byte[]{ 10, 20, 30 });
+        ApiKey key2 = new ApiKey("PROD_KEY", new byte[]{ 10, 20, 30 });
 
-        UserAccount account = new UserAccount("alex", initialRoles);
+        System.out.println("equals: " + key1.equals(key2));
 
-        // Security Leak 1: Mutating from outside after creation
-        initialRoles.add("SUPER_ADMIN"); 
+        Map&lt;ApiKey, String&gt; permissions = new HashMap&lt;&gt;();
+        permissions.put(key1, "FULL_ACCESS");
 
-        // Security Leak 2: Mutating via the record's getter
-        account.roles().clear(); 
-
-        System.out.println("Final Roles: " + account.roles());
-        // Prints: [] (State was silently mutated!)
+        System.out.println("Permission: " + permissions.get(key2));
     }
 }</div>
                         </div>
@@ -798,19 +789,19 @@ public class SecurityDemo {
                         <div class="question-rating-panel">
                             <span class="rating-panel-label">🎯 Answer Quality:</span>
                             <div class="star-rating-group" id="star-group-5">
-                                <button class="star-btn" data-rating="1" onclick="setQuestionRating('java', 5, 1, 'Java Records shallow vs deep immutability, compact constructors, and defensive copying')">
+                                <button class="star-btn" data-rating="1" onclick="setQuestionRating('java', 5, 1, 'Java Records array equality trap, compiler-generated equals/hashCode identity, and Arrays.equals fix')">
                                     <span class="star-num">1</span>
                                     <span class="star-label">Cannot Explain</span>
                                 </button>
-                                <button class="star-btn" data-rating="2" onclick="setQuestionRating('java', 5, 2, 'Java Records shallow vs deep immutability, compact constructors, and defensive copying')">
+                                <button class="star-btn" data-rating="2" onclick="setQuestionRating('java', 5, 2, 'Java Records array equality trap, compiler-generated equals/hashCode identity, and Arrays.equals fix')">
                                     <span class="star-num">2</span>
                                     <span class="star-label">Partial</span>
                                 </button>
-                                <button class="star-btn" data-rating="3" onclick="setQuestionRating('java', 5, 3, 'Java Records shallow vs deep immutability, compact constructors, and defensive copying')">
+                                <button class="star-btn" data-rating="3" onclick="setQuestionRating('java', 5, 3, 'Java Records array equality trap, compiler-generated equals/hashCode identity, and Arrays.equals fix')">
                                     <span class="star-num">3</span>
                                     <span class="star-label">Good</span>
                                 </button>
-                                <button class="star-btn" data-rating="4" onclick="setQuestionRating('java', 5, 4, 'Java Records shallow vs deep immutability, compact constructors, and defensive copying')">
+                                <button class="star-btn" data-rating="4" onclick="setQuestionRating('java', 5, 4, 'Java Records array equality trap, compiler-generated equals/hashCode identity, and Arrays.equals fix')">
                                     <span class="star-num">4</span>
                                     <span class="star-label">Expert</span>
                                 </button>
@@ -820,36 +811,71 @@ public class SecurityDemo {
 
                         <div class="solution-content">
                             <div class="solution-heading">Answer Key & Deep-Dive Explanation</div>
+                            
                             <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">
-                                <strong>Root Cause (Shallow vs Deep Immutability):</strong>
-                                Java records provide <strong>shallow immutability</strong>. The field reference <code>roles</code> is <code>final</code> (it cannot be reassigned to a different list), but the underlying <code>ArrayList</code> object remains fully mutable.
-                                <br><br>
-                                <strong>The Fix (Compact Constructor + <code>List.copyOf()</code>):</strong>
-                                Use a compact constructor to create an unmodifiable snapshot when the record is instantiated. <code>List.copyOf()</code> creates an independent, unmodifiable copy that protects against both external modification and getter-based mutation:
+                                <strong>1. WHAT is happening (The Symptom):</strong>
+                                <br><code>key1.equals(key2)</code> evaluates to <code>false</code>, and <code>permissions.get(key2)</code> returns <code>null</code>, despite both records holding identical strings and identical byte contents.
                             </p>
+
+                            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">
+                                <strong>2. WHY it happens (Compiler Implementation of Records):</strong>
+                                <br>The Java compiler synthesizes <code>equals()</code> and <code>hashCode()</code> via <code>java.lang.runtime.ObjectMethods</code>. For object references, it generates <code>Objects.equals(this.component, other.component)</code>.
+                                <ul style="margin-left: 20px; margin-top: 4px; font-size: 13px; color: var(--text-secondary);">
+                                    <li><strong>Array Identity:</strong> In Java, arrays are objects whose <code>.equals()</code> method is inherited directly from <code>java.lang.Object</code>. It checks <strong>reference identity (<code>==</code>)</strong>, NOT array element contents.</li>
+                                    <li><strong>The Hash Mismatch:</strong> Similarly, <code>hashCode()</code> calls <code>secretBytes.hashCode()</code>, which computes identity hash codes. Two distinct byte arrays with identical contents have completely different hash codes!</li>
+                                    <li><strong>Design Rationale:</strong> Java Language Architects (Brian Goetz / Project Amber) intentionally did not synthesize deep array equality because <em>arrays are inherently mutable</em>. Deep comparison would cause records to change hash codes if an array element was modified!</li>
+                                </ul>
+                            </p>
+
+                            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">
+                                <strong>3. HOW to fix it (Production Solutions):</strong>
+                            </p>
+
                             <div class="code-wrapper">
-                                <div class="code-header"><span>Clean Solution: Compact Constructor</span><span class="code-lang">Java</span></div>
-                                <pre><code>import java.util.List;
+                                <div class="code-header"><span>Fix Option 1: Explicit equals/hashCode &amp; Defensive Cloning</span><span class="code-lang">Java</span></div>
+                                <pre><code>import java.util.Arrays;
 import java.util.Objects;
 
-public record UserAccount(String username, List&lt;String&gt; roles) {
+public record ApiKey(String keyId, byte[] secretBytes) {
 
-    // Compact constructor (no parameter list needed)
-    public UserAccount {
-        Objects.requireNonNull(username, "Username cannot be null");
-        // Creates an unmodifiable, null-safe defensive copy
-        roles = (roles != null) ? List.copyOf(roles) : List.of();
+    // Compact constructor: create defensive copy (arrays are mutable!)
+    public ApiKey {
+        secretBytes = (secretBytes != null) ? secretBytes.clone() : new byte[0];
+    }
+
+    // Defensive copy on component accessor
+    @Override
+    public byte[] secretBytes() {
+        return secretBytes.clone();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof ApiKey other)) return false;
+        return Objects.equals(this.keyId, other.keyId) &amp;&amp; 
+               Arrays.equals(this.secretBytes, other.secretBytes);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * Objects.hashCode(keyId) + Arrays.hashCode(secretBytes);
     }
 }</code></pre>
                             </div>
+
+                            <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 8px;">
+                                <strong>Fix Option 2 (Architectural Best Practice):</strong> Avoid mutable array types in records. Use an immutable type like <code>String</code> (hex/Base64), an unmodifiable <code>List&lt;Byte&gt;</code>, or <code>java.nio.ByteBuffer</code>.
+                            </p>
+
                             <div class="evaluation-grid">
                                 <div class="eval-box eval-bad">
                                     <div class="eval-title">⚠️ Junior / Incomplete Response</div>
-                                    Believes records are deeply immutable by default, or suggests manually adding <code>private final</code> fields without understanding compact constructors.
+                                    Believes records automatically perform deep content comparison for all types including arrays, or cannot explain why the HashMap lookup returns null.
                                 </div>
                                 <div class="eval-box eval-good">
                                     <div class="eval-title">🌟 Senior / Expert Response</div>
-                                    Clearly distinguishes between shallow and deep immutability, uses the compact constructor syntax (<code>public UserAccount { ... }</code>), and uses <code>List.copyOf()</code> for defensive copying.
+                                    Immediately identifies that compiler-generated record equals() uses reference identity (==) on arrays, explains the HashMap hash code mismatch, and overrides equals/hashCode using Arrays.equals/Arrays.hashCode with defensive array cloning.
                                 </div>
                             </div>
                         </div>
@@ -1432,20 +1458,18 @@ import java.util.ArrayList;
 public class TokenManager {
     private List&lt;AuthToken&gt; activeTokens = new ArrayList&lt;&gt;();
 
-    // Bug 1: Throws ConcurrentModificationException in enhanced for-loop
     public void purgeWithForLoop() {
         for (AuthToken token : activeTokens) {
             if (token.isExpired()) {
-                activeTokens.remove(token); // Throws ConcurrentModificationException!
+                activeTokens.remove(token);
             }
         }
     }
 
-    // Bug 2: Replicating CME in Streams (Non-Interference Violation)
     public void purgeWithStreamForEach() {
         activeTokens.stream()
             .filter(AuthToken::isExpired)
-            .forEach(token -> activeTokens.remove(token)); // Also throws ConcurrentModificationException!
+            .forEach(token -> activeTokens.remove(token));
     }
 }</div>
                         </div>
@@ -2584,10 +2608,10 @@ public class TransactionReportService {
                             <div id="snippet-17" style="display:none;">// Kubernetes Pod Spec demonstrating JVM Memory Limits
 // Total Pod Memory Limit: 2048Mi
 //
-// Legacy Java 8 Trap:
-//   JAVA_OPTS="-Xmx1536m" -> POD KILLED BY LINUX (Exit Code 137: OOMKilled)!
+// Deployment Option A:
+//   JAVA_OPTS="-Xmx1536m"
 //
-// Modern JVM (Java 17/21) Container-Aware Configuration:
+// Deployment Option B:
 //   JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
 
 public class JvmArchitectureSummary {
@@ -2699,13 +2723,12 @@ import java.util.Map;
 
 public class CollidingKeyDemo {
 
-    // Deliberately forces hash collision by returning a constant hashCode
     static class BadKey implements Comparable&lt;BadKey&gt; {
         private final int id;
         public BadKey(int id) { this.id = id; }
 
         @Override
-        public int hashCode() { return 42; } // All keys land in the EXACT same bucket!
+        public int hashCode() { return 42; }
 
         @Override
         public boolean equals(Object o) {
@@ -2719,11 +2742,10 @@ public class CollidingKeyDemo {
     }
 
     public static void main(String[] args) {
-        Map&lt;BadKey, String&gt; map = new HashMap&lt;&gt;(); // Default initial capacity: 16
+        Map&lt;BadKey, String&gt; map = new HashMap&lt;&gt;();
         for (int i = 1; i &lt;= 10; i++) {
             map.put(new BadKey(i), "Val-" + i);
         }
-        // At what point does this bucket convert from Linked List to Red-Black Tree?
     }
 }</div>
                         </div>
@@ -3564,12 +3586,10 @@ public List&lt;OrderDto&gt; getCompletedOrders(List&lt;Order&gt; orders) {
 
 public class ThreadManagementExample {
 
-    // ANTI-PATTERN: Spawning unmanaged native threads!
     public void handleRequestBad(Runnable task) {
-        new Thread(task).start(); // Exhausts OS native threads!
+        new Thread(task).start();
     }
 
-    // BEST PRACTICE: Bounded thread pool with rejection handler
     private final ExecutorService executor = new ThreadPoolExecutor(
         10, 50, 60L, TimeUnit.SECONDS,
         new ArrayBlockingQueue&lt;&gt;(500),

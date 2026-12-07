@@ -143,11 +143,11 @@
     @Autowired private BillingService billingService;
 
     @Override
-    @Transactional // Executes entire loop in ONE single transaction
+    @Transactional
     public RepeatStatus execute(StepContribution contribution, ChunkContext chunkContext) {
-        List&lt;Account&gt; accounts = accountRepo.findAll(); // OOM Hazard!
+        List&lt;Account&gt; accounts = accountRepo.findAll();
         for (Account account : accounts) {
-            billingService.processBill(account); // Fails at record 498,200 -> ALL 500k rollback!
+            billingService.processBill(account);
         }
         return RepeatStatus.FINISHED;
     }
@@ -282,7 +282,6 @@ public JdbcCursorItemReader&lt;Customer&gt; customerCursorReader(DataSource data
     reader.setSql("SELECT id, name, balance FROM customers ORDER BY id");
     reader.setRowMapper(new CustomerRowMapper());
     reader.setFetchSize(1000);
-    // CRITICAL: Used directly inside a multi-threaded Step!
     return reader;
 }</div>
                         </div>
@@ -579,8 +578,6 @@ SELECT * FROM BATCH_STEP_EXECUTION_CONTEXT;</div>
                             <div id="snippet-4" style="display:none;">@Bean
 public Job settlementJob(JobRepository jobRepository, Step settlementStep) {
     return new JobBuilder("settlementJob", jobRepository)
-        // DANGEROUS QUICK FIX: Generates run.id=1, run.id=2, run.id=3...
-        // Every execution creates a BRAND NEW JobInstance!
         .incrementer(new RunIdIncrementer()) 
         .start(settlementStep)
         .build();
@@ -724,7 +721,6 @@ public Step paymentStep(JobRepository jobRepository, PlatformTransactionManager 
         .reader(paymentReader())
         .processor(paymentProcessor())
         .writer(paymentWriter())
-        // DANGEROUS: Catches Exception.class! Skips infrastructure/DB fatal crashes!
         .faultTolerant()
         .skip(Exception.class)
         .skipLimit(100)
@@ -1043,7 +1039,6 @@ public class DeadLetterSkipListener implements ItemSkipListener&lt;CustomerInput
 
     @Override
     public ProcessedOrder process(Order order) {
-        // SEVERE BUG: Non-idempotent side effects inside ItemProcessor!
         paymentGateway.chargeCreditCard(order.getCustomerId(), order.getAmount());
         smsService.sendConfirmationSms(order.getPhoneNumber());
 
@@ -1204,9 +1199,9 @@ public class PaymentOutboxWriter implements ItemWriter&lt;PaymentCommand&gt; {
 public Step multiThreadedStep(JobRepository jobRepo, PlatformTransactionManager txManager) {
     return new StepBuilder("multiThreadedStep", jobRepo)
         .&lt;Transaction, Transaction&gt;chunk(1000, txManager)
-        .reader(flatFileReader()) // NOT THREAD SAFE!
+        .reader(flatFileReader())
         .writer(jdbcWriter())
-        .taskExecutor(taskExecutor()) // 16 threads pulling from same reader concurrently!
+        .taskExecutor(taskExecutor())
         .build();
 }</div>
                         </div>
@@ -1500,12 +1495,12 @@ public JdbcPagingItemReader&lt;Customer&gt; partitionedReader(
                             </div>
                             <div id="snippet-10" style="display:none;">REMOTE CHUNKING:
 [Master Node] Reads 1,000 Items -> Serializes Chunk -> Kafka/JMS -> [Worker Node] Processes & Writes -> Sends Ack
-* Bottleneck: Entire dataset serialized across the network message broker!
+* Transport: Entire chunk dataset serialized across message broker
 
 REMOTE PARTITIONING:
 [Master Node] Partitions ID Ranges -> Sends Metadata Token (e.g. minId=1, maxId=5M) -> Kafka -> [Worker Node]
 [Worker Node] Reads its own slice from DB/S3 -> Processes -> Writes directly!
-* Network traffic: Only tiny metadata tokens over Kafka!</div>
+* Transport: Partition range metadata tokens over message broker</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating -->
@@ -1641,8 +1636,6 @@ public ItemReader&lt;Account&gt; remotePartitionReader(
 public JpaItemWriter&lt;CustomerEntity&gt; customerJpaWriter(EntityManagerFactory emf) {
     JpaItemWriter&lt;CustomerEntity&gt; writer = new JpaItemWriter&lt;&gt;();
     writer.setEntityManagerFactory(emf);
-    // BUG: What happens to the EntityManager persistence context after write()?
-    // Does it hold references to managed entities across chunks?
     return writer;
 }</div>
                         </div>
@@ -1784,7 +1777,6 @@ public FlatFileItemReader&lt;TransactionDto&gt; transactionReader() {
         .delimited()
         .names("txId", "accountNumber", "amount", "timestamp")
         .targetType(TransactionDto.class)
-        // BUG: How do we handle the TRAILER row at the end of the file?
         .build();
 }</div>
                         </div>
@@ -1941,8 +1933,6 @@ public CompositeItemProcessor&lt;RawRecord, CleanRecord&gt; compositeProcessor(
         AccountValidationProcessor validator,
         FxEnrichmentProcessor enricher,
         AccountStatusFilterProcessor filter) {
-    // How does CompositeItemProcessor chain these 3 delegates?
-    // And what happens when AccountStatusFilterProcessor returns null?
     return new CompositeItemProcessorBuilder&lt;RawRecord, CleanRecord&gt;()
         .delegates(List.of(validator, enricher, filter))
         .build();
@@ -2103,9 +2093,7 @@ public CompositeItemProcessor&lt;RawAccount, EnrichedAccount&gt; accountPipeline
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-14" style="display:none;">// Application fails during bootstrap context loading!
-@Bean
-// MISSING ANNOTATION HERE!
+                            <div id="snippet-14" style="display:none;">@Bean
 public FlatFileItemReader&lt;Trade&gt; tradeReader(
         @Value("#{jobParameters['input.file.path']}") String filePath) {
     return new FlatFileItemReaderBuilder&lt;Trade&gt;()
@@ -2550,7 +2538,6 @@ public class ClusteredBatchScheduler {
     @Autowired private JobLauncher jobLauncher;
     @Autowired private Job dailyReportJob;
 
-    // HAZARD: Runs on EVERY pod in the Kubernetes ReplicaSet at 2:00 AM!
     @Scheduled(cron = "0 0 2 * * ?")
     public void scheduleDailyReport() throws Exception {
         jobLauncher.run(dailyReportJob, new JobParametersBuilder()
@@ -2706,7 +2693,6 @@ public Step step1(JobRepository jobRepo, PlatformTransactionManager txManager) {
         .&lt;Invoice, Invoice&gt;chunk(1000, txManager)
         .reader(invoiceReader())
         .writer(invoiceWriter())
-        // How do we promote "totalAmount" calculated in step1 to the Job context?
         .build();
 }</div>
                         </div>
@@ -2855,7 +2841,6 @@ public Tasklet notificationTasklet(
                                 </button>
                             </div>
                             <div id="snippet-19" style="display:none;">@SpringBootTest
-// MISSING: Proper Spring Batch testing annotations & test utilities!
 public class BillingStepTest {
 
     @Autowired private JobLauncher jobLauncher;
@@ -2863,7 +2848,6 @@ public class BillingStepTest {
 
     @Test
     public void testBillingStep() throws Exception {
-        // INEFFICIENT: Runs entire 5-step job just to test step 3!
         JobExecution execution = jobLauncher.run(fullBillingJob, new JobParameters());
         assertEquals(BatchStatus.COMPLETED, execution.getStatus());
     }
@@ -3019,13 +3003,13 @@ class BillingStepIntegrationTest {
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-20" style="display:none;">// LEGACY SPRING BATCH 4 (Deprecated / Removed in Spring Batch 5):
+                            <div id="snippet-20" style="display:none;">// Legacy Batch Configuration:
 @Configuration
-@EnableBatchProcessing // In Spring Boot 3, this DISOPTS Boot auto-configuration!
+@EnableBatchProcessing
 public class LegacyBatchConfig {
 
-    @Autowired private JobBuilderFactory jobBuilderFactory;   // REMOVED in Batch 5!
-    @Autowired private StepBuilderFactory stepBuilderFactory; // REMOVED in Batch 5!
+    @Autowired private JobBuilderFactory jobBuilderFactory;
+    @Autowired private StepBuilderFactory stepBuilderFactory;
 
     @Bean
     public Job myJob(Step step1) {

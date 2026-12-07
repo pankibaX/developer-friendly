@@ -262,7 +262,7 @@ props.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 5); // Safe with
         
         props.put(ProducerConfig.RETRIES_CONFIG, 10);
         props.put(ProducerConfig.MAX_IN_FLIGHT_REQUESTS_PER_CONNECTION, 5);
-        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "false"); // Legacy config
+        props.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, "false");
 
         Producer&lt;String, String&gt; producer = new KafkaProducer<>(props);
         
@@ -369,8 +369,8 @@ props.put(ProducerConfig.ACKS_CONFIG, "all");
         Properties props = new Properties();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "image-processors");
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 500); // Pulls 500 records per poll
-        props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 300000); // 5 minutes
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 500);
+        props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, 300000);
 
         KafkaConsumer&lt;String, byte[]&gt; consumer = new KafkaConsumer<>(props);
         consumer.subscribe(Collections.singletonList("image-uploads"));
@@ -379,7 +379,7 @@ props.put(ProducerConfig.ACKS_CONFIG, "all");
             ConsumerRecords&lt;String, byte[]&gt; records = consumer.poll(Duration.ofMillis(1000));
             for (ConsumerRecord&lt;String, byte[]&gt; record : records) {
                 // Takes ~1-2 seconds per image for OCR and thumbnail generation
-                processImageOCR(record.value()); // 500 records * 1.5s = 750 seconds (12.5 minutes)!
+                processImageOCR(record.value());
             }
             consumer.commitSync();
         }
@@ -492,7 +492,7 @@ props.put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "order-service");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "true");
-        props.put(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, "5000"); // 5 seconds
+        props.put(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, "5000");
 
         KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer<>(props);
         consumer.subscribe(Collections.singletonList("orders"));
@@ -500,7 +500,6 @@ props.put(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG,
         while (true) {
             ConsumerRecords&lt;String, String&gt; records = consumer.poll(Duration.ofMillis(100));
             for (ConsumerRecord&lt;String, String&gt; record : records) {
-                // If this step throws an unhandled exception or JVM crashes at second 6...
                 insertToDatabase(record.value());
             }
         }
@@ -626,7 +625,6 @@ try {
         consProps.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
         consProps.put(ConsumerConfig.GROUP_ID_CONFIG, "balance-consumer-group");
         consProps.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
-        // Downstream consumer configuration missing critical isolation setting!
         KafkaConsumer&lt;String, String&gt; consumer = new KafkaConsumer<>(consProps);
     }
 }</div>
@@ -860,7 +858,7 @@ public class PaymentNotificationListener {
                 return;
             } catch (TransientDbException e) {
                 attempts++;
-                Thread.sleep(10000); // Blocks partition consumption for 50 seconds!
+                Thread.sleep(10000);
             }
         }
         throw new RuntimeException("Failed after retries");
@@ -983,7 +981,7 @@ public class PaymentNotificationListener {
   ]
 }
 
-// Version 2 Schema (Deployed by Producer - Crashes Consumers!)
+// Version 2 Schema (Deployed by Producer)
 {
   "type": "record",
   "name": "CustomerEvent",
@@ -991,7 +989,7 @@ public class PaymentNotificationListener {
   "fields": [
     { "name": "customerId", "type": "string" },
     { "name": "email", "type": "string" },
-    { "name": "loyaltyTier", "type": "string" } // Added without default value!
+    { "name": "loyaltyTier", "type": "string" }
   ]
 }</div>
                         </div>
@@ -1208,8 +1206,7 @@ kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type brokers
                             </div>
                             <div id="snippet-10" style="display:none;">public class UserProfileDeletionProducer {
     public static void deleteUser(Producer&lt;String, String&gt; producer, String userId) {
-        // Buggy deletion attempt:
-        // Empty string is a valid non-null byte array, NOT a tombstone!
+        // Attempt to delete user profile record:
         ProducerRecord&lt;String, String&gt; record = 
             new ProducerRecord<>("user-profiles", userId, "");
         
@@ -1324,7 +1321,7 @@ KTable&lt;String, CustomerProfile&gt; customersTable = builder.table("customers"
 
 KStream&lt;String, EnrichedOrder&gt; enriched = ordersStream.join(
     customersTable,
-    (order, customer) -> new EnrichedOrder(order, customer) // Frequently customer is null!
+    (order, customer) -> new EnrichedOrder(order, customer)
 );</div>
                         </div>
 
@@ -1439,7 +1436,7 @@ KStream&lt;String, EnrichedOrder&gt; enrichedGlobal = ordersStream.join(
 
 KTable&lt;Windowed&lt;String&gt;, Double> hourlyAvg = stream
     .groupByKey()
-    .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofHours(1))) // Drops late records!
+    .windowedBy(TimeWindows.ofSizeWithNoGrace(Duration.ofHours(1)))
     .aggregate(
         () -> new AvgAccumulator(),
         (key, reading, agg) -> agg.add(reading.getValue()),
@@ -1543,10 +1540,10 @@ KTable&lt;Windowed&lt;String&gt;, Double> hourlyAvg = stream
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-13" style="display:none;">// Container Memory Limit: 4 GB
-// Java Heap -Xmx: 2.5 GB
-// RocksDB default: Unbounded native C++ off-heap allocations across 30 partitions!
-// Result: Pod consumes 6 GB and is OOMKilled by Linux kernel cgroups.</div>
+                            <div id="snippet-13" style="display:none;">// Pod Memory Allocation:
+// Container Memory Limit: 4 GB
+// Java Heap (-Xmx): 2.5 GB
+// Kafka Streams Topology: 30 Stateful Partitions (RocksDB State Stores)</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -1654,15 +1651,12 @@ props.put(StreamsConfig.NUM_STANDBY_REPLICAS_CONFIG, 1); // Instant failover!</c
                             <div id="snippet-14" style="display:none;">public class OrderConsumerLoop {
     public void run() {
         while (true) {
-            // Deserialization happens INSIDE poll() before returning records!
-            // When poll() throws DeserializationException, the loop crashes immediately.
             ConsumerRecords&lt;String, OrderDto&gt; records = consumer.poll(Duration.ofMillis(500));
             
             for (ConsumerRecord&lt;String, OrderDto&gt; record : records) {
                 try {
                     processOrder(record.value());
                 } catch (Exception e) {
-                    // Developer placed try-catch here, but it never reaches this line!
                     log.error("Failed to process order", e);
                 }
             }
@@ -1861,8 +1855,7 @@ default.replication.factor = 3</code></pre>
                             <div id="snippet-16" style="display:none;"># Engineer executed:
 kafka-reassign-partitions.sh --bootstrap-server localhost:9092 \
   --reassignment-json-file reassign.json \
-  --execute
-# Missing throttle parameter! Replicas saturated 10Gbps NICs and 100% Disk I/O.</div>
+  --execute</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -1966,7 +1959,7 @@ kafka-reassign-partitions.sh --bootstrap-server localhost:9092 \
 props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
 // Default batch settings:
 // batch.size = 16384 (16 KB)
-// linger.ms = 0 (Sends immediately without waiting!)
+// linger.ms = 0
 // compression.type = none</div>
                         </div>
 
@@ -2074,7 +2067,7 @@ public class AsyncOrderListener {
         // Asynchronous thread pool offload:
         CompletableFuture.runAsync(() -> {
             processOrder(record.value());
-            ack.acknowledge(); // Invoked from arbitrary background thread!
+            ack.acknowledge();
         });
     }
 }</div>
@@ -2192,9 +2185,7 @@ public class OrderService {
         // Step 1: Save to Postgres
         orderRepository.save(new Order(dto));
 
-        // Step 2: Publish to Kafka within same method
-        // If DB commit fails later -> Ghost event in Kafka!
-        // If Kafka network times out -> DB rolled back or un-sent event!
+        // Step 2: Publish to Kafka
         kafkaTemplate.send("orders", dto.getId(), dto);
     }
 }</div>

@@ -407,7 +407,7 @@ class Session:
     def __init__(self, session_id: str, tracker: UserTracker):
         self.session_id = session_id
         self.tracker = tracker
-        self.tracker.current_session = self # Strong circular reference!
+        self.tracker.current_session = self
 
     def __del__(self):
         print(f&quot;Purging Session: {self.session_id}&quot;)
@@ -416,7 +416,7 @@ def create_and_destroy():
     tracker = UserTracker(&quot;user_101&quot;)
     session = Session(&quot;sess_abc&quot;, tracker)
     del tracker
-    del session # Memory is NOT reclaimed immediately!</div>
+    del session</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -526,10 +526,7 @@ class BasePaymentPlugin:
     def execute_transaction(self, account_id: str, amount: float) -&gt; bool:
         raise NotImplementedError(&quot;Subclasses must implement execute_transaction&quot;)
 
-# Problem: This invalid class loads into memory without error at startup!
 class CryptoPaymentPlugin(BasePaymentPlugin):
-    # Missing PLUGIN_VERSION
-    # Missing execute_transaction
     pass</div>
                         </div>
 
@@ -642,7 +639,6 @@ class CryptoPaymentPlugin(BasePaymentPlugin):
 
 class BrokenPositiveDecimal:
     def __init__(self):
-        # BUG: self.val belongs to the descriptor, which is a CLASS attribute!
         self.val: Decimal = Decimal(&#x27;0&#x27;)
 
     def __get__(self, instance, owner):
@@ -659,12 +655,12 @@ class Trade:
     price = BrokenPositiveDecimal()
     volume = BrokenPositiveDecimal()
 
-# Test demonstrating the catastrophic state leak:
+# Usage example:
 t1 = Trade()
 t2 = Trade()
 t1.price = Decimal(&#x27;100.50&#x27;)
 t2.price = Decimal(&#x27;999.99&#x27;)
-print(t1.price) # Prints 999.99! Both trades share the same price!</div>
+print(t1.price)</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -778,7 +774,6 @@ class Trade:
 import json
 
 def load_all_records(filepath: str) -&gt; List[Dict]:
-    # Memory Bomb: Read entire 40GB file into RAM at once!
     with open(filepath, &#x27;r&#x27;) as f:
         lines = f.readlines() 
     return [json.loads(line) for line in lines if &quot;ERROR&quot; in line]
@@ -902,15 +897,14 @@ def process_stream_single_pass(filepath: str) -> Dict[str, int]:
     def __exit__(self, exc_type, exc_val, exc_tb):
         if exc_type is not None:
             self.db.rollback()
-            # CRITICAL BUG: Returning True silently swallows ALL exceptions!
             return True 
         self.db.commit()
         return False
 
-# Dangerous consequence:
+# Usage:
 with BrokenTransactionManager(db) as conn:
     conn.execute(&quot;INSERT INTO audit VALUES (1)&quot;)
-    user = 10 / 0 # ZeroDivisionError swallowed! Code continues as if successful!</div>
+    user = 10 / 0</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -1023,14 +1017,13 @@ class AsyncDatabaseTransaction:
         self.base_url = base_url
 
     def __getattribute__(self, name: str):
-        # BUG: self.base_url triggers __getattribute__ again -&gt; INFINITE RECURSION!
         if name.startswith(&quot;api_&quot;):
             return f&quot;Intercepted: {self.base_url}/{name}&quot;
         return super().__getattribute__(name)
 
 # Attempt to instantiate:
 client = BrokenRpcClient(&quot;https://api.internal&quot;)
-print(client.base_url) # CRASH: RecursionError!</div>
+print(client.base_url)</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -1140,9 +1133,8 @@ class StandardOrderTick:
         self.price = price
         self.volume = volume
 
-# In CPython, each instance creates a full __dict__ (~152 bytes + dynamic resizing)
 ticks = [StandardOrderTick(i, &quot;AAPL&quot;, 150.25, 100) for i in range(1_000_000)]
-# Consumes ~160 MB for just 1M ticks! 5M ticks = ~800MB - 1GB pure RAM!</div>
+</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -1364,7 +1356,6 @@ assert isinstance(order, Serializable) # True!</code></pre>
                             <div id="snippet-11" style="display:none;">from typing import List, Dict, Any
 import datetime
 
-# CRITICAL SECURITY BUG: Mutable list default evaluated at function DEFINITION time!
 def record_customer_audit(event_name: str, payload: Dict[str, Any], tags: List[str] = []) -&gt; List[str]:
     tags.append(event_name)
     tags.append(str(datetime.datetime.utcnow()))
@@ -1376,8 +1367,7 @@ c1 = record_customer_audit(&quot;LOGIN&quot;, {&quot;user&quot;: &quot;alice&quo
 # Customer 2 request:
 c2 = record_customer_audit(&quot;VIEW_BILL&quot;, {&quot;user&quot;: &quot;bob&quot;})
 
-print(&quot;Customer 2 Tags:&quot;, c2) 
-# Output includes Customer 1&#x27;s events! State leaked across tenants!</div>
+print(&quot;Customer 2 Tags:&quot;, c2) </div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -1483,7 +1473,6 @@ import time
 import os
 
 def worker_naive(queue: Queue):
-    # Consumes massive CPU deserializing 200MB pickle payload on every message!
     matrix_data = queue.get()
     print(f&quot;Process {os.getpid()} received {len(matrix_data)} bytes&quot;)
 
@@ -1492,7 +1481,7 @@ def start_pipeline():
     data = b&quot;X&quot; * (200 * 1024 * 1024) # 200 Megabytes
     p = multiprocessing.Process(target=worker_naive, args=(q,))
     p.start()
-    q.put(data) # Bottleneck: serializing and copying across pipe!
+    q.put(data)
     p.join()</div>
                         </div>
 
@@ -1607,10 +1596,9 @@ def main():
 class PaymentError(Exception): pass
 class InventoryError(Exception): pass
 
-# Legacy problem: If both fail, raising one hides the other!
 def handle_errors_naive(errors: List[Exception]):
     if errors:
-        raise errors[0] # Drops all subsequent exceptions!
+        raise errors[0]
 
 # Python 3.11+ ExceptionGroup structure
 def demonstrate_exception_group():
@@ -1724,14 +1712,12 @@ async def charge_card():
 
 async def reserve_inventory():
     try:
-        await asyncio.sleep(2.0) # Still running when charge_card fails!
-        print(&quot;Inventory reserved!&quot;) # Leaked execution!
+        await asyncio.sleep(2.0)
+        print(&quot;Inventory reserved!&quot;)
     except asyncio.CancelledError:
         print(&quot;Inventory cancelled!&quot;)
 
 async def naive_checkout():
-    # BUG: When charge_card fails, gather immediately raises,
-    # but reserve_inventory continues running in background as an orphan!
     await asyncio.gather(
         charge_card(),
         reserve_inventory()
@@ -1838,7 +1824,6 @@ async def safe_checkout():
 from typing import Callable, Any
 
 def naive_rate_limiter(fn: Callable):
-    # BUG: Lacks @functools.wraps; overwrites __name__, __doc__, __annotations__!
     def wrapper(*args, **kwargs):
         print(f&quot;Calling function: {fn.__name__}&quot;)
         return fn(*args, **kwargs)
@@ -1849,8 +1834,8 @@ def process_order(order_id: str, amount: float) -&gt; bool:
     &quot;&quot;&quot;Processes customer checkout.&quot;&quot;&quot;
     return True
 
-print(process_order.__name__) # Prints &#x27;wrapper&#x27; instead of &#x27;process_order&#x27;!
-print(process_order.__doc__)  # Prints None!</div>
+print(process_order.__name__)
+print(process_order.__doc__)</div>
                         </div>
 
                         <!-- 1-4 Answer Quality Rating Panel -->
@@ -2079,16 +2064,14 @@ print(issubclass(ExternalAwsS3Client, BlobStorage)) # True!</code></pre><br>
 import math
 
 def slow_loop():
-    # Looks up &#x27;math&#x27; and then &#x27;sin&#x27; on every single iteration!
     total = 0.0
     for i in range(1_000_000):
         total += math.sin(i)
     return total
 
 def fast_loop():
-    # Local variable aliasing speeds up execution significantly!
     total = 0.0
-    sin = math.sin # Local cache
+    sin = math.sin
     for i in range(1_000_000):
         total += sin(i)
     return total</div>
@@ -2183,8 +2166,7 @@ Aliasing <code>sin = math.sin</code> replaces dynamic dictionary resolution with
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-18" style="display:none;"># VIOLATION: Domain service tightly coupled to specific database driver!
-from typing import Dict, Any
+                            <div id="snippet-18" style="display:none;">from typing import Dict, Any
 
 class PostgresOrderRepository:
     def save(self, order_id: str, data: Dict[str, Any]) -&gt; None:
@@ -2192,7 +2174,6 @@ class PostgresOrderRepository:
 
 class OrderService:
     def __init__(self):
-        # HARD TIE: Cannot unit test without spinning up real Postgres database!
         self.repo = PostgresOrderRepository()
 
     def create_order(self, order_id: str, amount: float) -&gt; bool:
@@ -2314,18 +2295,17 @@ Unit tests can now inject <code>InMemoryMockOrderAdapter</code> instantly withou
                             <div id="snippet-19" style="display:none;">import pickle
 import os
 
-# Exploit demonstration:
+# Payload class:
 class MaliciousPayload:
     def __reduce__(self):
         # __reduce__ returns a callable and arguments to execute upon unpickling
         cmd = &quot;echo &#x27;PWNED: Arbitrary Remote Command Executed!&#x27; &gt; /tmp/pwned.txt&quot;
         return (os.system, (cmd,))
 
-# Attacker generates serialized payload:
+# Serialized payload:
 serialized_exploit = pickle.dumps(MaliciousPayload())
 
-# Target server receives payload from Redis / Network:
-# CRITICAL VULNERABILITY: Deserialization executes os.system() instantly!
+# Deserialization execution:
 pickle.loads(serialized_exploit)</div>
                         </div>
 

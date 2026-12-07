@@ -154,8 +154,6 @@ spec:
       labels:
         app: order-service
     spec:
-      # BUG: Default 30s timeout, but no preStop hook!
-      # Kubelet sends SIGTERM immediately while kube-proxy is still routing traffic!
       containers:
       - name: order-service
         image: company/order-service:v2.1
@@ -361,8 +359,6 @@ spec:
       - name: payment-api
         image: company/payment:1.0
         resources:
-          # QoS: Burstable (requests != limits)
-          # CPU throttling causes massive latency spikes!
           requests:
             cpu: &quot;100m&quot;
             memory: &quot;512Mi&quot;
@@ -452,9 +448,6 @@ spec:
 WORKDIR /app
 COPY target/billing-service.jar app.jar
 
-# DEFECTIVE ENTRYPOINT:
-# Uses default 25% heap or legacy host detection!
-# Under Kubernetes limits of 1Gi, non-heap buffers + heap exceed 1Gi -&gt; OOMKilled!
 ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;app.jar&quot;]</div>
                         </div>
 
@@ -544,13 +537,11 @@ Setting 70% leaves 30% of the container memory budget for thread stacks, Metaspa
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-5" style="display:none;"># DEFECTIVE SINGLE-STAGE DOCKERFILE:
-FROM maven:3.9-eclipse-temurin-17
+                            <div id="snippet-5" style="display:none;">FROM maven:3.9-eclipse-temurin-17
 WORKDIR /app
 COPY . .
 RUN mvn clean package -DskipTests
 EXPOSE 8080
-# Runs as root! Includes full Maven SDK, JDK, apt, curl, compilers (1.2GB image)
 ENTRYPOINT [&quot;java&quot;, &quot;-jar&quot;, &quot;target/app.jar&quot;]</div>
                         </div>
 
@@ -656,8 +647,6 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre>
   containers:
   - name: api-service
     image: company/api:1.0
-    # ANTI-PATTERN: Liveness probe checks external database!
-    # When DB slows down, Kubelet restarts all pods, causing total cluster collapse!
     livenessProbe:
       httpGet:
         path: /actuator/health
@@ -748,20 +737,8 @@ ENTRYPOINT ["java", "-jar", "app.jar"]</code></pre>
 # search default.svc.cluster.local svc.cluster.local cluster.local
 # options ndots:5
 
-# When querying api.stripe.com (2 dots &lt; 5):
-# 1. api.stripe.com.default.svc.cluster.local (NXDOMAIN)
-# 2. api.stripe.com.svc.cluster.local (NXDOMAIN)
-# 3. api.stripe.com.cluster.local (NXDOMAIN)
-# 4. api.stripe.com (SUCCESS, but 4 wasted UDP roundtrips!)
-
 spec:
-  dnsPolicy: &quot;ClusterFirst&quot;
-  # Production DNS Optimization Fix:
-  dnsConfig:
-    options:
-      - name: ndots
-        value: &quot;2&quot;
-      - name: single-request-reopen</div>
+  dnsPolicy: &quot;ClusterFirst&quot;</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -845,8 +822,6 @@ kind: Ingress
 metadata:
   name: api-ingress
   annotations:
-    # BUG: Missing use-regex annotation or capturing groups!
-    # Upstream receives unstripped /api/v1 prefix -&gt; 404!
     nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
   rules:
@@ -960,14 +935,14 @@ spec:
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-9" style="display:none;"># Mode A: Environment Variables (NEVER updates dynamically)
+                            <div id="snippet-9" style="display:none;"># Mode A: Environment Variables
 containers:
 - name: app
   envFrom:
   - configMapRef:
       name: app-config
 
-# Mode B: Volume Mount (Files update dynamically via atomic symlink!)
+# Mode B: Volume Mount
 containers:
 - name: app
   volumeMounts:
@@ -1053,8 +1028,7 @@ volumes:
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-10" style="display:none;"># ANTI-PATTERN: Deployment sharing a single ReadWriteOnce PVC!
-apiVersion: apps/v1
+                            <div id="snippet-10" style="display:none;">apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: file-uploader
@@ -1070,7 +1044,7 @@ spec:
       volumes:
       - name: storage
         persistentVolumeClaim:
-          claimName: ebs-pvc # RWO EBS volume cannot attach to multiple nodes!</div>
+          claimName: ebs-pvc</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -1162,8 +1136,7 @@ spec:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: 60
-  # Missing behavior stabilization window -&gt; Flapping!</div>
+        averageUtilization: 60</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -1255,11 +1228,7 @@ spec:
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-12" style="display:none;"># DEFECTIVE PDB: Impossible constraint!
-# If replicas=1 and minAvailable=1, kubectl drain can NEVER evict the pod,
-# blocking cluster upgrades indefinitely!
-
-apiVersion: policy/v1
+                            <div id="snippet-12" style="display:none;">apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: cache-pdb
@@ -1352,7 +1321,6 @@ spec:
   replicas: 6
   template:
     spec:
-      # Production Fix: Guarantee even distribution across AZs and Nodes!
       topologySpreadConstraints:
       - maxSkew: 1
         topologyKey: topology.kubernetes.io/zone
@@ -1544,13 +1512,12 @@ spec:
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-15" style="display:none;"># Hardened Pod Spec preventing token theft:
+                            <div id="snippet-15" style="display:none;"># Pod Spec:
 apiVersion: v1
 kind: Pod
 metadata:
   name: public-web-app
 spec:
-  # SECURITY FIX: Prevent API token from being mounted into the container!
   automountServiceAccountToken: false
   serviceAccountName: unprivileged-sa
   containers:
@@ -1728,21 +1695,14 @@ spec:
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-17" style="display:none;">// DEFECTIVE SERVER BINDING:
-const express = require(&#x27;express&#x27;);
+                            <div id="snippet-17" style="display:none;">const express = require(&#x27;express&#x27;);
 const app = express();
 
 app.get(&#x27;/health&#x27;, (req, res) =&gt; res.send(&#x27;OK&#x27;));
 
-// BUG: Binds strictly to loopback (127.0.0.1) inside container!
-// Docker bridge port forwarder routes packets to container eth0 IP!
-// Kernel drops packets because loopback only accepts packets originating from inside!
 app.listen(3000, &#x27;127.0.0.1&#x27;, () =&gt; {
     console.log(&#x27;Server bound to 127.0.0.1:3000&#x27;);
-});
-
-// FIX: Must bind to 0.0.0.0 (all network interfaces):
-// app.listen(3000, &#x27;0.0.0.0&#x27;);</div>
+});</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -1819,18 +1779,10 @@ Bind the server to <code>0.0.0.0</code> (INADDR_ANY). This instructs the socket 
                                     👁️ View Solution &amp; Evaluation (Popup)
                                 </button>
                             </div>
-                            <div id="snippet-18" style="display:none;"># ANTI-PATTERN: Shell form wraps process in /bin/sh as PID 1!
-# /bin/sh does NOT forward SIGTERM to node child process!
-# docker stop waits 10s then SIGKILLs -&gt; corrupts data!
-FROM node:18-alpine
+                            <div id="snippet-18" style="display:none;">FROM node:18-alpine
 WORKDIR /app
 COPY . .
-ENTRYPOINT /bin/sh -c &quot;node app.js&quot;
-
-# PRODUCTION FIX:
-# Use tini as PID 1 to reap zombies and forward signals:
-# RUN apk add --no-cache tini
-# ENTRYPOINT [&quot;/sbin/tini&quot;, &quot;--&quot;, &quot;node&quot;, &quot;app.js&quot;]</div>
+ENTRYPOINT /bin/sh -c &quot;node app.js&quot;</div>
                         </div>
 
                         <div class="question-rating-panel">
@@ -2020,11 +1972,10 @@ spec:
     spec:
       restartPolicy: Never
       initContainers:
-      # KUBERNETES 1.28+ NATIVE SIDECAR:
-      # Starts BEFORE main containers, stays running, and terminates when Job finishes!
+      # Sidecar container configuration:
       - name: cloud-sql-proxy
         image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0
-        restartPolicy: Always # &lt;--- Native Sidecar Marker!
+        restartPolicy: Always
         args:
         - &quot;--port=5432&quot;
         - &quot;my-project:us-central1:my-db&quot;

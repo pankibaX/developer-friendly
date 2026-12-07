@@ -268,7 +268,7 @@ public class OrderRoute extends RouteBuilder {
     public void configure() {
         from("jetty:http://0.0.0.0:8080/api/checkout")
             .log("Incoming checkout payload: ${body}")
-            .process(new AuditLogProcessor()) // Reads exchange.getMessage().getBody(InputStream.class)
+            .process(new AuditLogProcessor())
             .to("http://external-payment-engine/process");
     }
 }</div>
@@ -376,11 +376,11 @@ public class OrderRoute extends RouteBuilder {
         from("jms:queue:rawOrders")
             .transacted()
             .to("sql:INSERT INTO raw_orders ...")
-            .to("seda:processOrder"); // Switched from direct:processOrder
+            .to("seda:processOrder");
 
         from("seda:processOrder")
             .to("sql:INSERT INTO processed_orders ...")
-            .process(new ValidationProcessor()); // If this throws, DB rollback fails!
+            .process(new ValidationProcessor());
     }
 }</div>
                         </div>
@@ -484,13 +484,13 @@ from("direct:processOrder")
     @Override
     public void configure() {
         onException(OrderValidationException.class)
-            .continued(true) // Team used continued(true) here
+            .continued(true)
             .transform().constant("{\"status\": \"VALIDATION_FAILED\"}")
             .setHeader(Exchange.HTTP_RESPONSE_CODE, constant(400));
 
         from("netty-http:http://0.0.0.0:8080/order")
-            .process(new OrderValidationProcessor()) // Throws OrderValidationException
-            .to("jdbc:dataSource"); // Still executes and inserts broken payload!
+            .process(new OrderValidationProcessor())
+            .to("jdbc:dataSource");
     }
 }</div>
                         </div>
@@ -718,7 +718,7 @@ from("direct:processOrder")
     public void configure() {
         from("jms:queue:order.items")
             .aggregate(header("OrderId"), new InvoiceAggregationStrategy())
-            .completionSize(5) // Expects exactly 5 items
+            .completionSize(5)
             .to("http://invoice-service/generate");
     }
 }</div>
@@ -1043,7 +1043,7 @@ from("direct:processOrder")
     public void configure() {
         from("jms:queue:transfers")
             .to("http://partner-bank/validate")
-            .transacted() // Placed here after HTTP call
+            .transacted()
             .to("sql:UPDATE accounts SET balance = balance - 100 WHERE id = :#fromId")
             .to("sql:UPDATE accounts SET balance = balance + 100 WHERE id = :#toId");
     }
@@ -1148,8 +1148,8 @@ from("direct:processOrder")
     @Override
     public void configure() {
         from("direct:checkout")
-            .wireTap("jms:queue:compliance.audit") // Asynchronous tap
-            .process(new CardMaskingProcessor())   // Mutates Order.getCreditCard() in-place!
+            .wireTap("jms:queue:compliance.audit")
+            .process(new CardMaskingProcessor())
             .to("http://payment-processor/charge");
     }
 }</div>
@@ -1483,7 +1483,7 @@ from("direct:processOrder")
             }
         });
         
-        return true; // Developer returned true here!
+        return true;
     }
 
     @Override
@@ -1705,8 +1705,7 @@ public class OrderPayloadConverter {
         from("direct:bookTrip")
             .saga()
                 .to("http://flight-service/book")
-                // Missing explicit compensation endpoint definition
-                .to("http://hotel-service/book") // Throws HTTP 500
+                .to("http://hotel-service/book")
             .end();
 
         from("direct:cancelFlight")
@@ -1944,7 +1943,6 @@ public class OrderPayloadConverter {
                             <div id="snippet-17" style="display:none;">public class DailyInvoiceCronRoute extends RouteBuilder {
     @Override
     public void configure() {
-        // Runs across every pod independently!
         from("quartz://invoices/daily?cron=0+0+0+*+*+?")
             .to("direct:generateInvoices");
     }
@@ -2045,9 +2043,8 @@ org.quartz.jobStore.clusterCheckinInterval = 10000</code></pre>
                             <div id="snippet-18" style="display:none;">public class DatabaseBackpressureRoute extends RouteBuilder {
     @Override
     public void configure() {
-        // Developer used throttle() thinking it protects against DB backup
         from("kafka:orders?brokers=localhost:9092")
-            .throttle(100) // Does not stop consumer from pulling when DB stalls!
+            .throttle(100)
             .to("jdbc:dataSource");
     }
 }</div>
@@ -2152,10 +2149,9 @@ org.quartz.jobStore.clusterCheckinInterval = 10000</code></pre>
                             </div>
                             <div id="snippet-19" style="display:none;">@Configuration
 public class CamelShutdownConfig {
-    // Default Camel settings:
-    // Camel default timeout: 300 seconds
-    // Kubernetes terminationGracePeriodSeconds: 30 seconds
-    // Result: Kube sends SIGKILL at 30s while Camel is still waiting!
+    // Deployment settings:
+    // Camel inflight shutdown timeout: 300 seconds
+    // Pod terminationGracePeriodSeconds: 30 seconds
 }</div>
                         </div>
 
@@ -2529,16 +2525,16 @@ public class DynamicOrderRoute extends RouteBuilder {
     public void configure() throws Exception {
         // 1. Synchronous vs Asynchronous routing
         from("direct:startOrder")
-            .to("seda:auditQueue"); // Async in-memory queue
+            .to("seda:auditQueue");
 
         // 2. Dynamic Routing using the 2-D method (toD)
         from("direct:dispatch")
-            .toD("jms:queue:orders.${header.countryCode}"); // Evaluated at runtime!
+            .toD("jms:queue:orders.${header.countryCode}");
 
         // 3. Custom Java logic: Processor vs Bean
         from("direct:process")
-            .process(new OrderValidationProcessor()) // Low-level Processor
-            .bean(OrderEnrichmentService.class, "calculateDiscount"); // Clean Spring POJO
+            .process(new OrderValidationProcessor())
+            .bean(OrderEnrichmentService.class, "calculateDiscount");
     }
 }</div>
                         </div>
